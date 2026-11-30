@@ -1,0 +1,14 @@
+{
+  "name": "backlinking-tool",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sitemap to deterministic, non-AI articles published through platform APIs, with every result logged to Google Sheets. Runs on the Vercel Hobby plan with zero dependencies.",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "selftest": "node scripts/selftest.js"
+  }
+}
