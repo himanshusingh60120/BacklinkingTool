@@ -5,6 +5,7 @@
     "api/cron.js": { "maxDuration": 300 },
     "api/plan.js": { "maxDuration": 120 },
     "api/process.js": { "maxDuration": 120 },
+    "api/prospects.js": { "maxDuration": 120 },
     "api/status.js": { "maxDuration": 60 }
   },
   "crons": [

@@ -76,7 +76,31 @@
 
   <div id="app" class="hidden">
     <section class="card">
-      <div class="bar"><h2>New run</h2></div>
+      <div class="bar">
+        <h2>Outreach prospects</h2>
+        <span class="muted" id="searchInfo" style="margin:0"></span>
+      </div>
+      <div class="grid2">
+        <div>
+          <label for="prospSitemap">Sitemap URL</label>
+          <input type="url" id="prospSitemap" placeholder="https://www.kingsresearch.com/sitemap-reports.xml">
+        </div>
+        <div>
+          <label for="prospCount">Reports to scan</label>
+          <select id="prospCount">
+            <option value="1">1</option><option value="2" selected>2</option><option value="3">3</option>
+            <option value="5">5</option><option value="10">10</option>
+          </select>
+        </div>
+      </div>
+      <p class="muted">For each report the tool searches for guest post pages, resource pages, industry blogs and directories, finds the contact page and email, and writes a ready-to-send subject line, email and one-click Gmail draft link into the _Prospects tab. Nothing is sent automatically.</p>
+      <div class="actions">
+        <button id="prospBtn">Find Prospects</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="bar"><h2>Publish articles</h2></div>
       <div class="grid2">
         <div>
           <label for="sitemap">Sitemap URL</label>
@@ -99,7 +123,7 @@
       </div>
       <div class="actions">
         <button id="runBtn">Run Now</button>
-        <button id="stopBtn" class="secondary" disabled>Stop after current URL</button>
+        <button id="stopBtn" class="secondary" disabled>Stop after current item</button>
       </div>
     </section>
 
@@ -165,9 +189,9 @@
     return el('a', { href, target: '_blank', rel: 'noopener', text: text || href });
   }
 
-  function log(text, cls, href) {
+  function log(text, cls, href, linkText) {
     const line = el('div', {}, el('span', { class: 't', text: new Date().toLocaleTimeString() + '  ' }), el('span', { class: cls || '', text }));
-    const a = safeLink(href);
+    const a = safeLink(href, linkText);
     if (a) { line.append(' '); line.append(a); }
     $('log').append(line);
     $('log').scrollTop = $('log').scrollHeight;
@@ -186,7 +210,7 @@
       throw new Error('Not signed in');
     }
     if (!res.ok || !data || data.ok === false) {
-      const hint = res.status === 504 ? ' The function timed out; try fewer adapters or URLs.' : '';
+      const hint = res.status === 504 ? ' The function timed out; try again or scan fewer items.' : '';
       throw new Error(((data && data.error) || `Request failed (HTTP ${res.status}).`) + hint);
     }
     return data;
@@ -216,6 +240,7 @@
   function setRunning(on) {
     running = on;
     $('runBtn').disabled = on;
+    $('prospBtn').disabled = on;
     $('cronBtn').disabled = on;
     $('stopBtn').disabled = !on;
   }
@@ -229,7 +254,11 @@
     }
     for (const p of list) {
       const use = el('button', { class: 'secondary small', text: 'Use' });
-      use.addEventListener('click', () => { $('sitemap').value = p.sitemapUrl; $('sitemap').focus(); });
+      use.addEventListener('click', () => {
+        $('sitemap').value = p.sitemapUrl;
+        $('prospSitemap').value = p.sitemapUrl;
+        $('prospSitemap').focus();
+      });
       const when = p.lastRun && !isNaN(Date.parse(p.lastRun)) ? new Date(p.lastRun).toLocaleString() : p.lastRun;
       tbody.append(el('tr', {},
         el('td', {}, safeLink(p.url, p.domain) || p.domain),
@@ -269,10 +298,15 @@
           el('td', {}, configured ? pill('configured', 'ok') : pill(`missing ${a.missingEnv.join(', ')}`, a.enabledInSheet ? 'bad' : 'off'))));
       }
       $('adapterTable').classList.remove('hidden');
-      const extras = [];
-      if (!s.settings.contactEmail) extras.push('set CONTACT_EMAIL so Wikipedia lookups are not blocked');
-      if (s.settings.externalContext && !s.settings.openAlex) extras.push('add OPENALEX_API_KEY for research links (optional)');
-      $('setupSummary').textContent = `Sheet connected. ${ready} adapter(s) ready to publish. Turn adapters on or off in the Enabled column of _Target_Sites_DB.` + (extras.length ? ` Tips: ${extras.join('; ')}.` : '');
+
+      const search = s.search || {};
+      $('searchInfo').textContent = search.configured ? `Search: ${search.provider}` : 'Search API not set: add TAVILY_API_KEY in Vercel';
+      $('searchInfo').style.color = search.configured ? '' : 'var(--bad)';
+
+      const tips = [];
+      if (!s.settings.outreachSender) tips.push('set OUTREACH_SENDER_NAME so emails are signed with your name');
+      if (!s.settings.contactEmail) tips.push('set CONTACT_EMAIL');
+      $('setupSummary').textContent = `Sheet connected. ${ready} publishing adapter(s) ready.` + (tips.length ? ` Tips: ${tips.join('; ')}.` : '');
 
       const links = $('controlLinks');
       links.innerHTML = '';
@@ -300,10 +334,56 @@
     $('previews').prepend(d);
   }
 
+  async function runProspects() {
+    if (running) return;
+    const sitemapUrl = $('prospSitemap').value.trim() || $('sitemap').value.trim();
+    if (!/^https?:\/\//i.test(sitemapUrl)) { log('Enter a full sitemap URL starting with https:// in Outreach prospects.', 'bad'); return; }
+    $('prospSitemap').value = sitemapUrl;
+    const count = parseInt($('prospCount').value, 10) || 2;
+    setRunning(true);
+    stopRequested = false;
+    try {
+      log(`Finding outreach prospects from ${sitemapUrl} ...`);
+      const plan = await api('/api/prospects', { action: 'plan', sitemapUrl, count });
+      (plan.logs || []).forEach((line) => log(line));
+      log(`Search: ${plan.provider}. ${plan.totals.fresh} report(s) not scanned yet (${plan.totals.scanned} already done). Scanning ${plan.picked.length}.`);
+      log('Prospects tab:', '', plan.sheetUrl, 'open _Prospects');
+      setSheetLink(plan.sheetUrl);
+      if (!plan.picked.length) { log('Every report in this sitemap has already been scanned.', 'warn'); return; }
+
+      let total = 0;
+      let withEmail = 0;
+      for (let i = 0; i < plan.picked.length; i++) {
+        if (stopRequested) { log('Stopped by user.', 'warn'); break; }
+        const p = plan.picked[i];
+        log(`[${i + 1}/${plan.picked.length}] Searching for sites related to ${p.url}`);
+        try {
+          const r = await api('/api/prospects', { action: 'find', reportUrl: p.url });
+          log(`  Topic "${r.topic}": ${r.searchesRun} search(es), ${r.prospects.length} new prospect(s).`, r.prospects.length ? 'ok' : 'warn');
+          for (const x of r.prospects) {
+            if (x.email) withEmail++;
+            log(`  [${x.score}] ${x.typeLabel} | ${x.host} | ${x.email || 'no email, use contact page'}`, '', x.url, 'view');
+          }
+          (r.notes || []).forEach((n) => log(`  ${n}`, 'warn'));
+          total += r.prospects.length;
+        } catch (err) {
+          if (err.message === 'Not signed in') return;
+          log(`  Error: ${err.message}`, 'bad');
+        }
+      }
+      log(`Done: ${total} prospect(s) added (${withEmail} with an email address). Each row has a subject line, email body and a Gmail draft link.`, total ? 'ok' : 'warn', plan.sheetUrl, 'open _Prospects');
+      loadStatus(true);
+    } catch (err) {
+      if (err.message !== 'Not signed in') log(`Error: ${err.message}`, 'bad');
+    } finally {
+      setRunning(false);
+    }
+  }
+
   async function run() {
     if (running) return;
     const sitemapUrl = $('sitemap').value.trim();
-    if (!/^https?:\/\//i.test(sitemapUrl)) { log('Enter a full sitemap URL starting with https://', 'bad'); return; }
+    if (!/^https?:\/\//i.test(sitemapUrl)) { log('Enter a full sitemap URL starting with https:// in Publish articles.', 'bad'); return; }
     const count = parseInt($('count').value, 10) || 3;
     const anchorText = $('anchor').value.trim();
     const dryRun = $('dry').checked;
@@ -353,15 +433,20 @@
 
   async function runBatch() {
     if (running) return;
-    if (!confirm('Run the daily batch for every property now? This publishes for real.')) return;
+    if (!confirm('Run the daily batch for every property now? Enabled adapters publish for real, and prospects are scanned if PROSPECT_CRON_COUNT is set.')) return;
     setRunning(true);
     log('Running the daily batch for all properties (this can take a few minutes)...');
     try {
       const r = await api('/api/cron');
+      if (!r.publishing && !r.prospecting) log('Nothing enabled: no publishing adapters are ready and PROSPECT_CRON_COUNT is 0.', 'warn');
       for (const p of r.properties || []) {
-        if (p.error) log(`${p.domain}: error: ${p.error}`, 'bad');
-        else if (p.skipped) log(`${p.domain}: skipped (${p.skipped})`, 'warn');
-        else log(`${p.domain}: ${p.processed} URL(s) processed, ${p.published} published, ${p.failed} failed${p.note ? ' (' + p.note + ')' : ''}`, p.failed ? 'warn' : 'ok');
+        if (p.skipped) { log(`${p.domain}: skipped (${p.skipped})`, 'warn'); continue; }
+        const parts = [];
+        if (r.publishing) parts.push(`${p.processed} URL(s) processed, ${p.published} published, ${p.failed} failed`);
+        if (r.prospecting) parts.push(`${p.prospects} prospect(s) added`);
+        if (p.error) parts.push(`publish error: ${p.error}`);
+        if (p.prospectError) parts.push(`prospect error: ${p.prospectError}`);
+        log(`${p.domain}: ${parts.join('; ') || 'nothing to do'}`, p.error || p.prospectError ? 'bad' : 'ok');
       }
       log(`Batch finished in ${r.tookSec}s.`, 'ok');
       loadStatus(true);
@@ -381,8 +466,9 @@
   $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('loginBtn').click(); });
   $('logoutBtn').addEventListener('click', () => showLogin('Signed out.'));
   $('statusBtn').addEventListener('click', () => loadStatus(false));
+  $('prospBtn').addEventListener('click', runProspects);
   $('runBtn').addEventListener('click', run);
-  $('stopBtn').addEventListener('click', () => { stopRequested = true; log('Will stop after the current URL...', 'warn'); });
+  $('stopBtn').addEventListener('click', () => { stopRequested = true; log('Will stop after the current item...', 'warn'); });
   $('cronBtn').addEventListener('click', runBatch);
   $('clearBtn').addEventListener('click', () => { $('log').innerHTML = ''; $('previews').innerHTML = ''; });
 

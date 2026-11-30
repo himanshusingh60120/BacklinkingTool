@@ -1,9 +1,10 @@
-// Offline check of the article builder and the strict sanitizer. No network, no credentials.
-// Run with:  npm run selftest   (or: node scripts/selftest.js)
+// Offline check of the article builder, the strict sanitizer and the prospect finder helpers.
+// No network, no credentials. Run with:  npm run selftest   (or: node scripts/selftest.js)
 
 import { composeArticle, deriveTopic } from '../lib/builder.js';
 import { findViolations, sanitizeMarkdown } from '../lib/sanitize.js';
 import { markdownToHtml } from '../lib/markdown.js';
+import { classifyProspect, composeOutreach, findEmails, pickEmail, scoreProspect } from '../lib/prospects.js';
 
 let failures = 0;
 function check(label, condition) {
@@ -82,8 +83,38 @@ const a1 = composeArticle({ source, topic, context, seedKey: `${source.url}|devt
 const a2 = composeArticle({ source, topic, context, seedKey: `${source.url}|devto`, includeStat: true });
 check('same URL and platform always produce the same article', a1.markdown === a2.markdown && a1.title === a2.title);
 
+// 5. Prospect finder helpers
+check('classifies a write-for-us page as a guest post', classifyProspect({ url: 'https://fitblog.com/write-for-us', title: 'Write for Us', snippet: '' }) === 'guest_post');
+check('classifies a resources page', classifyProspect({ url: 'https://fitblog.org/resources', title: 'Fitness Resources', snippet: '' }) === 'resource_page');
+check('classifies a directory', classifyProspect({ url: 'https://fitlist.com/vendors', title: 'Fitness App Directory', snippet: '' }) === 'directory');
+check('classifies a blog post', classifyProspect({ url: 'https://fitnews.com/blog/apps', title: 'Top apps this year', snippet: '' }) === 'blog');
+
+const cfKey = 0x2a;
+const cfHex = cfKey.toString(16).padStart(2, '0') + [...'editor@fitblog.com'].map((ch) => (ch.charCodeAt(0) ^ cfKey).toString(16).padStart(2, '0')).join('');
+const emails = findEmails(`<a href="mailto:info@fitblog.com">Mail</a> <img src="logo@2x.png"> user@example.com <a href="/cdn-cgi/l/email-protection#${cfHex}">x</a> jane [at] gmail [dot] com`);
+check(`finds mailto and Cloudflare-protected emails (${emails.join(', ')})`, emails.includes('info@fitblog.com') && emails.includes('editor@fitblog.com'));
+check('ignores image names and example addresses', !emails.some((e) => /2x\.png|example\.com/.test(e)));
+check('prefers editor@ on the prospect domain', pickEmail(['jane@gmail.com', 'info@fitblog.com', 'editor@fitblog.com'], 'fitblog.com') === 'editor@fitblog.com');
+
+const scored = scoreProspect({ host: 'fitblog.com', url: 'https://fitblog.com/write-for-us', title: 'Write for us: pet food writers wanted', snippet: 'pet food', type: 'guest_post', email: 'editor@fitblog.com', contactPage: 'https://fitblog.com/write-for-us' }, ['pet', 'food']);
+check(`scores a strong guest post prospect highly (${scored})`, scored >= 80 && scored <= 100);
+
+const reportUrl = 'https://www.example.com/pet-food-market-1234';
+let sampleMail = null;
+for (const type of ['guest_post', 'resource_page', 'directory', 'blog', 'industry_site']) {
+  const mail = composeOutreach({ type, siteName: 'FitBlog', pageTitle: 'Best Pet Food Brands \u2014 2026 Guide', topic, reportUrl, sourceDomain: 'example.com', to: 'editor@fitblog.com', seed: `x|${type}` });
+  const issues = findViolations({ title: mail.subject, markdown: mail.body, html: '' }, { maxPercent: 0 });
+  check(`${type} email "${mail.subject}" follows the content rules${issues.length ? ': ' + issues.join('; ') : ''}`, issues.length === 0);
+  check(`${type} email includes the report link and a Gmail draft link`, mail.body.includes(reportUrl) && mail.gmailLink.startsWith('https://mail.google.com/mail/?view=cm'));
+  check(`${type} subject is under 90 characters`, mail.subject.length <= 90);
+  if (!sampleMail) sampleMail = mail;
+}
+
 console.log('\n===== Sample article (Markdown) =====\n');
 console.log(`# ${sample.title}\n`);
 console.log(sample.markdown);
+console.log('===== Sample outreach email =====\n');
+console.log(`Subject: ${sampleMail.subject}\n`);
+console.log(sampleMail.body);
 console.log(failures ? `\n${failures} check(s) FAILED.` : '\nAll checks passed.');
 process.exit(failures ? 1 : 0);
