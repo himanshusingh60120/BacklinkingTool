@@ -12,40 +12,84 @@ function check(label, condition) {
   if (!condition) failures++;
 }
 
-// A deliberately messy source page: dollar figures, several percentages, em dashes, en dashes, double hyphens.
+// A report page shaped like kingsresearch.com, with deliberate problems: currency figures, extra
+// percentages, em dashes, double hyphens, a methodology box, an author bio and a country list.
+// (Real report pages have more sections, so real articles come out longer than this sample.)
 const source = {
   url: 'https://www.example.com/pet-food-market-1234',
-  title: 'Pet Food Market Size, Share, Growth & Industry Analysis, 2024\u20132031',
-  h1: 'Pet Food Market Size, Share, Growth & Industry Analysis, By Product (Dry, Wet), 2024\u20132031',
-  description: 'The global pet food market size was valued at USD 112.4 billion in 2023 \u2014 and is set to grow. Premiumization is changing how owners shop for pet nutrition.',
+  title: 'Pet Food Market Size, Share & Outlook [2031]',
+  h1: 'Pet Food Market',
+  subtitle: 'Pet Food Market Size, Share, Growth & Industry Analysis, By Product (Dry Food, Wet Food, Treats, Others), By Distribution Channel (Supermarkets, Online, Specialty Stores), and Regional Analysis, 2024\u20132031',
+  description: 'Pet food market size was valued at USD 112.4 billion in 2023 and is projected to grow at a CAGR of 6.2% through 2031.',
   sections: [
     {
-      heading: 'Market Driver',
+      heading: 'Pet Food Market Overview',
       paragraphs: [
-        'Rising pet ownership \u2014 especially among younger households \u2014 is lifting demand for premium nutrition.',
-        'The market is projected to grow at a CAGR of 6.2% from 2024 to 2031.',
+        'According to Kings Research, the global pet food market size was USD 112.4 billion in 2023.',
+        'Rising pet ownership \u2014 especially among younger households \u2014 is lifting demand for premium nutrition. Owners increasingly treat pets as family members and look for natural ingredients.',
       ],
+      bullets: ['In March 2025, Example Foods Inc. launched a new line of grain-free kibble for senior dogs across European markets.'],
+      items: [],
+    },
+    { heading: 'Key Market Highlights', paragraphs: [], bullets: ['North America held the largest share of 38.20% in 2023.'], items: [] },
+    {
+      heading: 'How is premiumization driving pet food market growth?',
+      paragraphs: ['Premiumization is a key factor fueling market expansion. Shoppers are trading up to products with clear sourcing, functional benefits and specialized diets.'],
       bullets: [],
+      items: [],
     },
     {
-      heading: 'Market Challenge',
+      heading: 'How do volatile ingredient costs restrain the pet food market?',
       paragraphs: ['Volatile ingredient costs put pressure on manufacturers -- particularly smaller brands. Revenue of $4 million was lost.'],
       bullets: [],
+      items: [],
     },
-    { heading: 'MARKET TREND', paragraphs: ['Brands are investing in sustainable packaging and transparent sourcing to win trust.'], bullets: [] },
-    { heading: 'Frequently Asked Questions', paragraphs: ['What is the market size? It is USD 120 billion.'], bullets: [] },
+    {
+      heading: 'How are digital channels creating opportunities in the pet food market?',
+      paragraphs: ['Online subscriptions are a key trend reshaping how owners buy pet food. Brands are using data from repeat orders to personalize recommendations.'],
+      bullets: [],
+      items: [],
+    },
+    { heading: 'Market Segmentation', paragraphs: ['Europe: France, UK, Spain, Germany, Italy, Russia, and Rest of Europe'], bullets: [], items: [] },
+    {
+      heading: 'Regional Analysis',
+      paragraphs: [
+        'North America held the largest share of 38.20% in 2023.',
+        'In Europe, stricter labeling rules and a focus on sustainable packaging are shaping product development.',
+        'In Asia Pacific, rising incomes and urban pet ownership are opening new opportunities for premium brands.',
+      ],
+      bullets: [],
+      items: [],
+    },
+    {
+      heading: 'Competitive Landscape',
+      paragraphs: ['Companies operating in the pet food industry are investing in research to improve nutrition, palatability and shelf life.'],
+      bullets: [],
+      items: [],
+    },
+    {
+      heading: 'Who are the key players operating in the global pet food market?',
+      paragraphs: [],
+      bullets: [],
+      items: ['Mars, Incorporated', 'Nestl\u00e9 Purina PetCare', "Colgate-Palmolive Company (Hill's Pet Nutrition)", 'General Mills Inc.', 'J.M. Smucker Co.'],
+    },
+    {
+      heading: 'How We Gather This Information',
+      paragraphs: ['Our methodology triangulates insights from multiple independent and publicly available research databases. All estimates are cross-verified; no single-source data is presented without validation.'],
+      bullets: [],
+      items: [],
+    },
+    {
+      heading: 'Reviewed By',
+      paragraphs: ['Habi is a seasoned research and consulting leader with renowned experience in guiding clients on strategic growth and transformation initiatives.'],
+      bullets: [],
+      items: [],
+    },
   ],
   growth: { value: '6.2', isCagr: true, endYear: '2031' },
 };
 
-const context = {
-  wiki: {
-    title: 'Pet food',
-    url: 'https://en.wikipedia.org/wiki/Pet_food',
-    extract: 'Pet food is animal feed intended for consumption by pets. Typically sold in pet stores and supermarkets, it is usually specific to the type of animal.',
-  },
-  works: [{ title: 'Consumer attitudes toward pet food \u2014 a review', year: 2025, url: 'https://doi.org/10.1000/xyz(1)' }],
-};
+const context = { wiki: null, works: [{ title: 'Consumer attitudes toward pet food \u2014 a review', year: 2025, url: 'https://doi.org/10.1000/xyz(1)' }] };
 
 // 1. Topic extraction
 const topic = deriveTopic(source);
@@ -72,18 +116,30 @@ for (const platform of ['devto', 'github', 'blogger', 'wordpress', 'tumblr']) {
     const issues = findViolations(article, { maxPercent: includeStat ? 1 : 0 });
     const tag = `${platform}, stat ${includeStat ? 'on ' : 'off'}`;
     check(`${tag}: "${article.title}" (${article.wordCount} words) passes all content rules${issues.length ? ': ' + issues.join('; ') : ''}`, issues.length === 0);
+    check(`${tag}: at least 700 words`, article.wordCount >= 700);
     check(`${tag}: links to the source URL once`, article.markdown.split(source.url).length - 1 === 1);
     check(`${tag}: growth stat ${includeStat ? 'present' : 'absent'}`, article.statUsed === includeStat);
     if (!sample && includeStat) sample = article;
   }
 }
 
-// 4. Determinism: same input, same output
+// 4. Structure and filtering
+const md = sample.markdown;
+check('no Wikipedia quote', !/wikipedia/i.test(md));
+check('skips methodology, author bio and country lists', !/triangulat|cross-verified|seasoned|France, UK/i.test(md));
+check('lists segments from the report subtitle', md.includes('**By Product:** Dry Food, Wet Food and Treats') && md.includes('**By Distribution Channel:**'));
+check('uses the driver, challenge and trend sections', md.includes('Premiumization is a key factor') && md.includes('Volatile ingredient costs') && md.includes('Online subscriptions'));
+check('uses region-specific sentences', md.includes('In Europe, stricter labeling rules'));
+check('names key players', md.includes('Mars, Incorporated') && md.includes('General Mills Inc.'));
+check('includes recent developments', md.includes('In March 2025, Example Foods Inc.'));
+check('includes an FAQ', md.includes('**What is driving demand in the pet food market?**'));
+
+// 5. Determinism: same input, same output
 const a1 = composeArticle({ source, topic, context, seedKey: `${source.url}|devto`, includeStat: true });
 const a2 = composeArticle({ source, topic, context, seedKey: `${source.url}|devto`, includeStat: true });
 check('same URL and platform always produce the same article', a1.markdown === a2.markdown && a1.title === a2.title);
 
-// 5. Prospect finder helpers
+// 6. Prospect finder helpers
 check('classifies a write-for-us page as a guest post', classifyProspect({ url: 'https://fitblog.com/write-for-us', title: 'Write for Us', snippet: '' }) === 'guest_post');
 check('classifies a resources page', classifyProspect({ url: 'https://fitblog.org/resources', title: 'Fitness Resources', snippet: '' }) === 'resource_page');
 check('classifies a directory', classifyProspect({ url: 'https://fitlist.com/vendors', title: 'Fitness App Directory', snippet: '' }) === 'directory');
