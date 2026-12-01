@@ -93,7 +93,7 @@
           </select>
         </div>
       </div>
-      <p class="muted">For each report the tool searches for guest post pages, resource pages, industry blogs and directories, finds the contact page and email, and writes a ready-to-send subject line, email and one-click Gmail draft link into the _Prospects tab. Nothing is sent automatically.</p>
+      <p class="muted">For each report the tool searches for sites that accept guest posts (write for us, guest post guidelines, contributor and submission pages), skips education domains, finds the guidelines or contact page and email, and writes a ready-to-send pitch with a one-click Gmail draft link into the _Prospects tab. Nothing is sent automatically.</p>
       <div class="actions">
         <button id="prospBtn">Find Prospects</button>
       </div>
@@ -343,7 +343,7 @@
     setRunning(true);
     stopRequested = false;
     try {
-      log(`Finding outreach prospects from ${sitemapUrl} ...`);
+      log(`Finding guest post sites from ${sitemapUrl} ...`);
       const plan = await api('/api/prospects', { action: 'plan', sitemapUrl, count });
       (plan.logs || []).forEach((line) => log(line));
       log(`Search: ${plan.provider}. ${plan.totals.fresh} report(s) not scanned yet (${plan.totals.scanned} already done). Scanning ${plan.picked.length}.`);
@@ -356,13 +356,13 @@
       for (let i = 0; i < plan.picked.length; i++) {
         if (stopRequested) { log('Stopped by user.', 'warn'); break; }
         const p = plan.picked[i];
-        log(`[${i + 1}/${plan.picked.length}] Searching for sites related to ${p.url}`);
+        log(`[${i + 1}/${plan.picked.length}] Searching for guest post sites related to ${p.url}`);
         try {
           const r = await api('/api/prospects', { action: 'find', reportUrl: p.url });
-          log(`  Topic "${r.topic}": ${r.searchesRun} search(es), ${r.prospects.length} new prospect(s).`, r.prospects.length ? 'ok' : 'warn');
+          log(`  Topic "${r.topic}": ${r.searchesRun} search(es), ${r.prospects.length} new guest post site(s).`, r.prospects.length ? 'ok' : 'warn');
           for (const x of r.prospects) {
             if (x.email) withEmail++;
-            log(`  [${x.score}] ${x.typeLabel} | ${x.host} | ${x.email || 'no email, use contact page'}`, '', x.url, 'view');
+            log(`  [${x.score}] ${x.typeLabel} | ${x.host} | ${x.email || 'no email, use the guidelines or contact page'}`, '', x.contactPage || x.url, 'guidelines');
           }
           (r.notes || []).forEach((n) => log(`  ${n}`, 'warn'));
           total += r.prospects.length;
@@ -371,7 +371,7 @@
           log(`  Error: ${err.message}`, 'bad');
         }
       }
-      log(`Done: ${total} prospect(s) added (${withEmail} with an email address). Each row has a subject line, email body and a Gmail draft link.`, total ? 'ok' : 'warn', plan.sheetUrl, 'open _Prospects');
+      log(`Done: ${total} guest post site(s) added (${withEmail} with an email address). Each row has a subject line, pitch email and a Gmail draft link.`, total ? 'ok' : 'warn', plan.sheetUrl, 'open _Prospects');
       loadStatus(true);
     } catch (err) {
       if (err.message !== 'Not signed in') log(`Error: ${err.message}`, 'bad');

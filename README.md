@@ -2,8 +2,8 @@
 
 Two jobs, one free Vercel app, everything logged in Google Sheet `1X7R339xhh-o-2A8_cjqyMGHsdbk5aM2UpQi7ps_tOW0`:
 
-1. **Outreach prospects**: for each report in a sitemap, find relevant sites (guest post pages, resource pages, industry blogs, directories), their contact page and email, and write a ready-to-send subject line, email and one-click Gmail draft link for the team.
-2. **Publish articles** (optional): build a short, reader-focused article for each report (templates only, no AI) and publish it through platform APIs you enable.
+1. **Outreach prospects**: for each report in a sitemap, find relevant sites that accept guest posts, their guidelines or contact page and email, and write a ready-to-send pitch (subject line, email and one-click Gmail draft link) for the team.
+2. **Publish articles** (optional): build a long, reader-focused article for each report (templates only, no AI) and publish it through platform APIs you enable.
 
 Zero npm dependencies. Every sheet tab is created by the tool itself.
 
@@ -11,15 +11,15 @@ Zero npm dependencies. Every sheet tab is created by the tool itself.
 
 ### How it works
 1. Reads the sitemap and picks the newest reports that have not been scanned yet (tracked in `_Prospect_Scans`).
-2. Derives the topic from each report page (for example "Fitness App Market" becomes "fitness app") and runs up to 3 searches:
-   `"fitness app" "write for us"`, `fitness app resources "useful links"`, `fitness app industry blog`
-   (`PROSPECT_SEARCHES_PER_REPORT` can raise this to 5, adding a looser guest post search and a directory search).
-3. Drops big platforms, social networks, other market research publishers and press release wires, plus any site already in `_Prospects` (each site is only ever pitched once).
-4. Classifies each site (Guest post, Resource page, Industry blog, Directory, Industry site) and visits the best candidates to find the guidelines or contact page and a public email address (including Cloudflare-protected addresses).
-5. Scores each prospect from 0 to 100 (type, topic relevance, URL signals, .edu/.gov/.org, contact found) and keeps those at or above `PROSPECT_MIN_SCORE`.
-6. Writes one row per prospect to `_Prospects` with a subject line, a full email tailored to the prospect type, and a Gmail draft link.
+2. Derives the topic from each report page (for example "Oil and Gas Pump Market" becomes "oil and gas pump") and runs up to 3 guest post searches:
+   `"oil and gas pump" "write for us"`, `oil and gas pump "guest post" guidelines`, `"oil and gas pump" "submit a guest post"`.
+   If a niche topic finds fewer than 3 sites, one looser search (`oil and gas pump write for us guest post`) is added.
+3. Skips **education domains** (.edu, .edu.xx, .ac.xx, k12, and university, college, school or academy sites), big platforms, social networks, other market research publishers, press release wires, and any site already in `_Prospects` (each site is only ever pitched once).
+4. Visits the best candidates to confirm they accept guest posts (a write for us, guest post, contributor or submission page) and to find the guidelines or contact page and a public email address (including Cloudflare-protected addresses). Sites without a guest post page are left out.
+5. Scores each site from 0 to 100 (guest post signals, topic relevance, contact found) and keeps those at or above `PROSPECT_MIN_SCORE`.
+6. Writes one row per site to `_Prospects` with a subject line, a full pitch email and a Gmail draft link.
 
-Nothing is ever sent automatically.
+Nothing is ever sent automatically. To also collect resource pages, industry blogs or directories, set `PROSPECT_TYPES=guest_post,resource_page,blog,directory`.
 
 ### The `_Prospects` tab
 
@@ -27,15 +27,15 @@ Nothing is ever sent automatically.
 |---|---|
 | Found_Date, Source_Domain, Report_URL, Topic | Where the prospect came from |
 | Prospect_Site, Prospect_URL, Type, Score | Who to contact and why |
-| Contact_Page, Contact_Email | How to reach them |
-| Email_Subject, Email_Body | Ready-to-send email, signed with your OUTREACH_* details |
+| Contact_Page, Contact_Email | Guest post guidelines or contact page, and email |
+| Email_Subject, Email_Body | Ready-to-send pitch, signed with your OUTREACH_* details |
 | Gmail_Draft_Link | Opens Gmail with To, Subject and Body already filled in |
 | Outreach_Status | Starts as `New`; the team updates it |
 | Owner, Notes | For the team |
 
-**Team workflow:** sort by Score (high to low), assign an Owner, click the Gmail draft link, read and personalise the email in a sentence or two, send, and set Outreach_Status to `Contacted`. Suggested statuses: New, Contacted, Follow-up sent, Replied, Link live, Not interested. To get a dropdown, select the Outreach_Status column and use Data > Data validation > Dropdown.
+**Team workflow:** sort by Score (high to low), assign an Owner, open the Contact_Page to read the site's guest post guidelines, click the Gmail draft link, personalise the first line, send, and set Outreach_Status to `Contacted`. Suggested statuses: New, Contacted, Follow-up sent, Replied, Accepted, Published, Not interested. For a dropdown, select the Outreach_Status column and use Data > Data validation > Dropdown.
 
-If Contact_Email is empty, open the Contact_Page (many sites use a form), copy the subject and body from the row, and paste them in.
+If Contact_Email is empty, the site usually takes submissions through a form on the Contact_Page; copy the subject and body from the row.
 
 ### Search API (free options)
 Google's own Custom Search JSON API no longer accepts new customers, so the tool supports:
@@ -46,10 +46,10 @@ Google's own Custom Search JSON API no longer accepts new customers, so the tool
 | Serper | 2,500 searches once, no card, Google results | `SERPER_API_KEY` from https://serper.dev |
 | Brave Search | small free monthly credit, card required | `BRAVE_API_KEY` |
 
-With 3 searches per report, Tavily's free plan covers about 330 reports a month.
+With 3 to 4 searches per report, Tavily's free plan covers roughly 250 to 330 reports a month.
 
 ### Outreach etiquette
-Send each email individually from a real mailbox, keep the volume modest, personalise the first line, and stop contacting anyone who asks you to. The tool never emails a site twice because each domain is only added once.
+Read each site's guidelines before pitching, send emails individually from a real mailbox, keep the volume modest, and stop contacting anyone who asks you to.
 
 ## Setup
 
@@ -82,16 +82,18 @@ Keep the key file out of this project folder and out of GitHub.
 | `TAVILY_API_KEY` / `SERPER_API_KEY` / `BRAVE_API_KEY` | for prospects | | Search API (first one found is used) |
 | `SEARCH_PROVIDER` | no | auto | Force `tavily`, `serper` or `brave` |
 | `SEARCH_COUNTRY` | no | `us` | Country for Serper results |
+| `PROSPECT_TYPES` | no | `guest_post` | Prospect types to keep, comma separated |
 | `OUTREACH_SENDER_NAME` | recommended | | Name in the email intro and signature |
 | `OUTREACH_SENDER_ROLE` | no | | Job title in the signature |
 | `OUTREACH_COMPANY` | recommended | sitemap domain | Company name in emails |
 | `OUTREACH_WEBSITE` | no | sitemap domain | Website in the signature |
-| `PROSPECT_SEARCHES_PER_REPORT` | no | `3` | 1 to 5 searches per report |
-| `PROSPECT_MAX_PER_REPORT` | no | `6` | Candidates checked for contact details per report |
+| `PROSPECT_SEARCHES_PER_REPORT` | no | `3` | Searches per report (plus one fallback for niche topics) |
+| `PROSPECT_MAX_PER_REPORT` | no | `6` | Candidates checked for a guest post page per report |
 | `PROSPECT_MIN_SCORE` | no | `30` | Lowest score written to the sheet |
 | `PROSPECT_CRON_COUNT` | no | `0` | Reports per property scanned by the daily cron (0 = off) |
 | `PROSPECT_EXCLUDE_DOMAINS` | no | | Extra domains to never suggest, comma separated |
-| `OPENALEX_API_KEY` | no | | Research links in published articles |
+| `OPENALEX_API_KEY` | no | | Research paper links in published articles |
+| `ENABLE_WIKIPEDIA` | no | `false` | Adds a plain Wikipedia link under Further Reading |
 | `STAT_MODE` | no | `alternate` | Growth % in articles: `alternate`, `always`, `never` |
 | `MAX_FRESH_COUNT` | no | `20` | Upper limit of the Fresh URLs selector |
 | `CRON_FRESH_COUNT` | no | `3` | Articles per property per daily run |
@@ -107,15 +109,11 @@ Publishing adapter variables are in `.env.example`.
 
 ## Publishing articles (optional)
 
+Articles run to roughly 1,000 to 1,500 words for a report page: overview, demand drivers (with the optional growth figure), challenges, trends, segments from the report subtitle, regional picture, competitive landscape with key players, recent developments, practical implications with the link to the report, an FAQ and a checklist. Methodology boxes, author bios and country lists are left out.
+
 Adapters: DEV Community, GitHub (Pages or Zenn), Blogger, self-hosted WordPress, Tumblr (experimental) and a custom REST endpoint. Turn each on or off in the `Enabled` column of `_Target_Sites_DB`; an enabled adapter without credentials is logged as `Skipped`. If you only want outreach, set every row to `FALSE`.
 
 Content rules for articles and emails: no currency or market-size figures, at most one percentage (the growth stat, articles only), no em dashes, en dashes or double hyphens. A final check blocks publishing if anything slips through. Run `npm run selftest` to see a sample article and a sample outreach email offline.
-
-Platform setup notes:
-* **DEV**: dev.to > Settings > Extensions > API Keys, set `DEVTO_API_KEY`.
-* **GitHub**: use a separate blog repo (not BacklinkingTool), a fine-grained token with Contents read and write, `GITHUB_TOKEN`, `GITHUB_OWNER`, `GITHUB_REPO`.
-* **Blogger**: enable Blogger API v3, create an OAuth client, get a refresh token from https://developers.google.com/oauthplayground with scope `https://www.googleapis.com/auth/blogger`, publish the consent screen to Production, set the four `BLOGGER_*` variables.
-* **WordPress**: Users > Profile > Application Passwords, set `WP_URL`, `WP_USERNAME`, `WP_APP_PASSWORD`.
 
 DEV, Blogger and Tumblr all have spam policies that cover posts made mainly to place links, so keep volume low.
 
@@ -137,7 +135,7 @@ DEV, Blogger and Tumblr all have spam policies that cover posts made mainly to p
 |---|---|
 | `Search API not set` | Add `TAVILY_API_KEY` in Vercel and redeploy |
 | `Tavily 401` or `Serper 403` | Wrong key, or the free allowance is used up |
-| Few or no prospects for a report | Very niche topic; raise `PROSPECT_SEARCHES_PER_REPORT` to 5 or lower `PROSPECT_MIN_SCORE` to 20 |
-| Many rows without email | Normal; use the Contact_Page link (contact forms are common) |
+| Few or no prospects for a report | Niche topic; raise `PROSPECT_SEARCHES_PER_REPORT` to 4 or `PROSPECT_MAX_PER_REPORT` to 10 |
+| Many rows without email | Normal; many sites take guest posts through a form on the Contact_Page |
 | `Google Sheets 403` | Share the sheet with the service account email as Editor |
 | `HTTP 504` in the log | A site or API was slow; run again with fewer reports |

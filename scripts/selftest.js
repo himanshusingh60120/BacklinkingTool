@@ -4,7 +4,7 @@
 import { composeArticle, deriveTopic } from '../lib/builder.js';
 import { findViolations, sanitizeMarkdown } from '../lib/sanitize.js';
 import { markdownToHtml } from '../lib/markdown.js';
-import { classifyProspect, composeOutreach, findEmails, pickEmail, scoreProspect } from '../lib/prospects.js';
+import { classifyProspect, composeOutreach, findEmails, isExcludedHost, pickEmail, scoreProspect } from '../lib/prospects.js';
 
 let failures = 0;
 function check(label, condition) {
@@ -141,9 +141,14 @@ check('same URL and platform always produce the same article', a1.markdown === a
 
 // 6. Prospect finder helpers
 check('classifies a write-for-us page as a guest post', classifyProspect({ url: 'https://fitblog.com/write-for-us', title: 'Write for Us', snippet: '' }) === 'guest_post');
-check('classifies a resources page', classifyProspect({ url: 'https://fitblog.org/resources', title: 'Fitness Resources', snippet: '' }) === 'resource_page');
-check('classifies a directory', classifyProspect({ url: 'https://fitlist.com/vendors', title: 'Fitness App Directory', snippet: '' }) === 'directory');
-check('classifies a blog post', classifyProspect({ url: 'https://fitnews.com/blog/apps', title: 'Top apps this year', snippet: '' }) === 'blog');
+check('classifies a contributor guidelines page as a guest post', classifyProspect({ url: 'https://energynews.org/contribute', title: 'Contributor Guidelines', snippet: '' }) === 'guest_post');
+check('classifies a resources page (kept only if PROSPECT_TYPES allows it)', classifyProspect({ url: 'https://fitblog.org/resources', title: 'Fitness Resources', snippet: '' }) === 'resource_page');
+check('classifies a blog post (kept only if PROSPECT_TYPES allows it)', classifyProspect({ url: 'https://fitnews.com/blog/apps', title: 'Top apps this year', snippet: '' }) === 'blog');
+
+const educationHosts = ['cs.stanford.edu', 'ox.ac.uk', 'example.edu.au', 'abcuniversity.com', 'cityschool.org', 'learnacademy.net', 'k12.ca.us'];
+check(`skips education domains (${educationHosts.join(', ')})`, educationHosts.every((h) => isExcludedHost(h)));
+check('keeps normal business sites', !isExcludedHost('fitblog.com') && !isExcludedHost('energynews.org') && !isExcludedHost('pumpsandsystems.com'));
+check('skips competitors and the source site', isExcludedHost('grandviewresearch.com') && isExcludedHost('www.example.com'.replace(/^www\./, ''), 'example.com'));
 
 const cfKey = 0x2a;
 const cfHex = cfKey.toString(16).padStart(2, '0') + [...'editor@fitblog.com'].map((ch) => (ch.charCodeAt(0) ^ cfKey).toString(16).padStart(2, '0')).join('');
@@ -151,6 +156,7 @@ const emails = findEmails(`<a href="mailto:info@fitblog.com">Mail</a> <img src="
 check(`finds mailto and Cloudflare-protected emails (${emails.join(', ')})`, emails.includes('info@fitblog.com') && emails.includes('editor@fitblog.com'));
 check('ignores image names and example addresses', !emails.some((e) => /2x\.png|example\.com/.test(e)));
 check('prefers editor@ on the prospect domain', pickEmail(['jane@gmail.com', 'info@fitblog.com', 'editor@fitblog.com'], 'fitblog.com') === 'editor@fitblog.com');
+check('never picks an education email address', pickEmail(['admissions@state.edu'], 'fitblog.com') === '');
 
 const scored = scoreProspect({ host: 'fitblog.com', url: 'https://fitblog.com/write-for-us', title: 'Write for us: pet food writers wanted', snippet: 'pet food', type: 'guest_post', email: 'editor@fitblog.com', contactPage: 'https://fitblog.com/write-for-us' }, ['pet', 'food']);
 check(`scores a strong guest post prospect highly (${scored})`, scored >= 80 && scored <= 100);
@@ -169,7 +175,7 @@ for (const type of ['guest_post', 'resource_page', 'directory', 'blog', 'industr
 console.log('\n===== Sample article (Markdown) =====\n');
 console.log(`# ${sample.title}\n`);
 console.log(sample.markdown);
-console.log('===== Sample outreach email =====\n');
+console.log('===== Sample guest post pitch =====\n');
 console.log(`Subject: ${sampleMail.subject}\n`);
 console.log(sampleMail.body);
 console.log(failures ? `\n${failures} check(s) FAILED.` : '\nAll checks passed.');
